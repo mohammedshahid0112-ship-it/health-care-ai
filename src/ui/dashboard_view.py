@@ -104,127 +104,227 @@ def render_dashboard_view(db_path: Path, stall_days_threshold: int) -> None:
     left_col, right_col = st.columns(2)
 
     with left_col:
-        st.subheader("30 / 60 / 90-Day Pipeline Forecast")
-        horizon_df = snapshot["horizon_forecast_df"]
-        if not horizon_df.empty:
-            melt_cols = ["gross_value"] + (["ml_weighted_value"] if model_status["is_trained"] else [])
-            melted = horizon_df.melt(
-                id_vars=["horizon", "lead_count"],
-                value_vars=melt_cols,
-                var_name="Forecast Type",
-                value_name="Value ($)",
-            )
-            melted["Forecast Type"] = melted["Forecast Type"].replace(
-                {"gross_value": "Gross Pipeline", "ml_weighted_value": "ML-Weighted Expected"}
-            )
-            chart = (
-                alt.Chart(melted)
-                .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
-                .encode(
-                    x=alt.X("horizon:N", title="Expected Close Window", sort=None),
-                    y=alt.Y("Value ($):Q", title="Contract Value ($)"),
-                    color=alt.Color("Forecast Type:N", scale=alt.Scale(range=["#94a3b8", "#0f766e"])),
-                    xOffset="Forecast Type:N",
-                    tooltip=["horizon", "Forecast Type", alt.Tooltip("Value ($):Q", format="$,.0f"), "lead_count"],
+        with st.container(border=True):
+            st.subheader("30 / 60 / 90-Day Pipeline Forecast")
+            horizon_df = snapshot["horizon_forecast_df"]
+            if not horizon_df.empty:
+                melt_cols = ["gross_value"] + (["ml_weighted_value"] if model_status["is_trained"] else [])
+                melted = horizon_df.melt(
+                    id_vars=["horizon", "lead_count"],
+                    value_vars=melt_cols,
+                    var_name="Forecast Type",
+                    value_name="Value ($)",
                 )
-                .properties(height=300)
-            )
-            st.altair_chart(chart, width="stretch")
-        else:
-            st.info("No active pipeline leads available to forecast.")
+                melted["Forecast Type"] = melted["Forecast Type"].replace(
+                    {"gross_value": "Gross Pipeline", "ml_weighted_value": "ML-Weighted Expected"}
+                )
+                chart = (
+                    alt.Chart(melted)
+                    .mark_bar(cornerRadiusTopLeft=7, cornerRadiusTopRight=7, opacity=0.92)
+                    .encode(
+                        x=alt.X(
+                            "horizon:N",
+                            title=None,
+                            sort=None,
+                            axis=alt.Axis(labelAngle=0, labelLimit=175),
+                        ),
+                        y=alt.Y(
+                            "Value ($):Q",
+                            title=None,
+                            axis=alt.Axis(format="$,.2s"),
+                        ),
+                        color=alt.Color(
+                            "Forecast Type:N",
+                            scale=alt.Scale(
+                                domain=["Gross Pipeline", "ML-Weighted Expected"],
+                                range=["#93c5fd", "#0e7490"],
+                            ),
+                        ),
+                        xOffset="Forecast Type:N",
+                        tooltip=[
+                            "horizon",
+                            "Forecast Type",
+                            alt.Tooltip("Value ($):Q", format="$,.0f"),
+                            "lead_count",
+                        ],
+                    )
+                    .properties(height=280)
+                )
+                st.altair_chart(_style_chart(chart), width="stretch")
+            else:
+                st.info("No active pipeline leads available to forecast.")
 
     with right_col:
-        st.subheader("Pipeline Stage Funnel")
-        funnel_df = snapshot["stage_funnel_df"]
-        if not funnel_df.empty:
-            chart = (
-                alt.Chart(funnel_df)
-                .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4, color="#164e63")
-                .encode(
-                    x=alt.X("stage:N", title="Stage", sort=None),
-                    y=alt.Y("total_value:Q", title="Total Value ($)"),
-                    tooltip=[
-                        "stage",
-                        "lead_count",
-                        alt.Tooltip("total_value:Q", format="$,.0f"),
-                        "avg_rule_score",
-                    ],
+        with st.container(border=True):
+            st.subheader("Pipeline Stage Funnel")
+            funnel_df = snapshot["stage_funnel_df"]
+            if not funnel_df.empty:
+                chart = (
+                    alt.Chart(funnel_df)
+                    .mark_bar(cornerRadiusTopLeft=7, cornerRadiusTopRight=7, size=34, opacity=0.92)
+                    .encode(
+                        x=alt.X(
+                            "stage:N",
+                            title=None,
+                            sort=None,
+                            axis=alt.Axis(labelAngle=-20, labelLimit=135),
+                        ),
+                        y=alt.Y(
+                            "total_value:Q",
+                            title=None,
+                            axis=alt.Axis(format="$,.2s"),
+                        ),
+                        color=alt.Color(
+                            "stage:N",
+                            scale=alt.Scale(
+                                domain=[
+                                    "New",
+                                    "Qualified",
+                                    "Formulary Review",
+                                    "Contract Negotiation",
+                                    "Closed-Won",
+                                    "Closed-Lost",
+                                ],
+                                range=[
+                                    "#94a3b8",
+                                    "#60a5fa",
+                                    "#2dd4bf",
+                                    "#0e7490",
+                                    "#22c55e",
+                                    "#fb7185",
+                                ],
+                            ),
+                            legend=None,
+                        ),
+                        tooltip=[
+                            "stage",
+                            "lead_count",
+                            alt.Tooltip("total_value:Q", format="$,.0f"),
+                            alt.Tooltip("avg_rule_score:Q", format=".1f"),
+                        ],
+                    )
+                    .properties(height=280)
                 )
-                .properties(height=300)
-            )
-            st.altair_chart(chart, width="stretch")
-        else:
-            st.info("No pipeline stage records found.")
+                st.altair_chart(_style_chart(chart), width="stretch")
+            else:
+                st.info("No pipeline stage records found.")
 
     reg_col, rep_col = st.columns(2)
 
     with reg_col:
-        st.subheader("Territory Pipeline vs. Revenue at Risk")
-        reg_df = snapshot["region_summary_df"]
-        if not reg_df.empty:
-            reg_melt = reg_df.melt(
-                id_vars=["region", "active_leads"],
-                value_vars=["pipeline_value", "at_risk_value"],
-                var_name="Metric",
-                value_name="Amount ($)",
-            )
-            reg_melt["Metric"] = reg_melt["Metric"].replace(
-                {"pipeline_value": "Active Pipeline", "at_risk_value": "At-Risk Revenue"}
-            )
-            chart = (
-                alt.Chart(reg_melt)
-                .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
-                .encode(
-                    x=alt.X("region:N", title="Territory"),
-                    y=alt.Y("Amount ($):Q", title="Value ($)"),
-                    color=alt.Color("Metric:N", scale=alt.Scale(range=["#0284c7", "#dc2626"])),
-                    xOffset="Metric:N",
-                    tooltip=["region", "Metric", alt.Tooltip("Amount ($):Q", format="$,.0f"), "active_leads"],
+        with st.container(border=True):
+            st.subheader("Territory Pipeline vs. Revenue at Risk")
+            reg_df = snapshot["region_summary_df"]
+            if not reg_df.empty:
+                reg_melt = reg_df.melt(
+                    id_vars=["region", "active_leads"],
+                    value_vars=["pipeline_value", "at_risk_value"],
+                    var_name="Metric",
+                    value_name="Amount ($)",
                 )
-                .properties(height=280)
-            )
-            st.altair_chart(chart, width="stretch")
-        else:
-            st.info("No active regional leads to chart.")
+                reg_melt["Metric"] = reg_melt["Metric"].replace(
+                    {"pipeline_value": "Active Pipeline", "at_risk_value": "At-Risk Revenue"}
+                )
+                chart = (
+                    alt.Chart(reg_melt)
+                    .mark_bar(cornerRadiusTopLeft=7, cornerRadiusTopRight=7, opacity=0.92)
+                    .encode(
+                        x=alt.X("region:N", title=None, axis=alt.Axis(labelAngle=0)),
+                        y=alt.Y("Amount ($):Q", title=None, axis=alt.Axis(format="$,.2s")),
+                        color=alt.Color(
+                            "Metric:N",
+                            scale=alt.Scale(
+                                domain=["Active Pipeline", "At-Risk Revenue"],
+                                range=["#0e7490", "#fb7185"],
+                            ),
+                        ),
+                        xOffset="Metric:N",
+                        tooltip=[
+                            "region",
+                            "Metric",
+                            alt.Tooltip("Amount ($):Q", format="$,.0f"),
+                            "active_leads",
+                        ],
+                    )
+                    .properties(height=260)
+                )
+                st.altair_chart(_style_chart(chart), width="stretch")
+            else:
+                st.info("No active regional leads to chart.")
 
     with rep_col:
-        st.subheader("Rep Capacity Utilization")
-        rep_df = snapshot["rep_workload_df"]
-        if not rep_df.empty:
-            display_reps = rep_df[
-                ["name", "region", "active_lead_count", "max_capacity", "utilization_pct", "active_pipeline_value"]
-            ].rename(
+        with st.container(border=True):
+            st.subheader("Rep Capacity Utilization")
+            rep_df = snapshot["rep_workload_df"]
+            if not rep_df.empty:
+                display_reps = rep_df[
+                    ["name", "region", "active_lead_count", "max_capacity", "utilization_pct", "active_pipeline_value"]
+                ].rename(
+                    columns={
+                        "name": "Representative",
+                        "region": "Territory",
+                        "active_lead_count": "Active Leads",
+                        "max_capacity": "Capacity",
+                        "utilization_pct": "Utilization %",
+                        "active_pipeline_value": "Active Pipeline ($)",
+                    }
+                )
+                st.dataframe(display_reps, width="stretch", hide_index=True)
+            else:
+                st.info("No sales representatives configured.")
+
+    with st.container(border=True):
+        st.subheader("Therapeutic Area Breakdown (Active Pipeline)")
+        ta_df = snapshot["therapeutic_summary_df"]
+        if not ta_df.empty:
+            formatted_ta = ta_df.copy()
+            formatted_ta["pipeline_value"] = formatted_ta["pipeline_value"].map(lambda v: f"${v:,.0f}")
+            if "avg_ml_probability" in formatted_ta.columns:
+                formatted_ta["avg_ml_probability"] = formatted_ta["avg_ml_probability"].map(
+                    lambda p: f"{p:.1%}" if pd.notna(p) else "Untrained"
+                )
+            formatted_ta = formatted_ta.rename(
                 columns={
-                    "name": "Representative",
-                    "region": "Territory",
-                    "active_lead_count": "Active Leads",
-                    "max_capacity": "Capacity",
-                    "utilization_pct": "Utilization %",
-                    "active_pipeline_value": "Active Pipeline ($)",
+                    "therapeutic_area": "Therapeutic Area",
+                    "active_leads": "Active Leads",
+                    "pipeline_value": "Pipeline Value",
+                    "avg_ml_probability": "Avg ML Win Prob",
                 }
             )
-            st.dataframe(display_reps, width="stretch", hide_index=True)
-        else:
-            st.info("No sales representatives configured.")
+            st.dataframe(formatted_ta, width="stretch", hide_index=True)
 
-    st.subheader("Therapeutic Area Breakdown (Active Pipeline)")
-    ta_df = snapshot["therapeutic_summary_df"]
-    if not ta_df.empty:
-        formatted_ta = ta_df.copy()
-        formatted_ta["pipeline_value"] = formatted_ta["pipeline_value"].map(lambda v: f"${v:,.0f}")
-        if "avg_ml_probability" in formatted_ta.columns:
-            formatted_ta["avg_ml_probability"] = formatted_ta["avg_ml_probability"].map(
-                lambda p: f"{p:.1%}" if pd.notna(p) else "Untrained"
-            )
-        formatted_ta = formatted_ta.rename(
-            columns={
-                "therapeutic_area": "Therapeutic Area",
-                "active_leads": "Active Leads",
-                "pipeline_value": "Pipeline Value",
-                "avg_ml_probability": "Avg ML Win Prob",
-            }
+
+def _style_chart(chart: alt.Chart) -> alt.Chart:
+    """Apply the shared dashboard chart typography, grid, and legend styling."""
+    return (
+        chart.configure(background="#ffffff")
+        .configure_view(stroke=None)
+        .configure_axis(
+            labelColor="#526174",
+            titleColor="#64748b",
+            gridColor="#e8eef5",
+            domain=False,
+            tickColor="#e8eef5",
+            labelFont="Inter",
+            titleFont="Inter",
+            labelFontSize=11,
+            titleFontSize=12,
+            titleFontWeight=500,
+            gridOpacity=0.75,
+            labelPadding=8,
         )
-        st.dataframe(formatted_ta, width="stretch", hide_index=True)
+        .configure_axisX(grid=False)
+        .configure_legend(
+            orient="top",
+            direction="horizontal",
+            title=None,
+            labelColor="#475569",
+            labelFont="Inter",
+            labelFontSize=11,
+            symbolSize=100,
+            padding=8,
+        )
+    )
 
 
 def _navigate_to_page(page_name: str) -> None:
