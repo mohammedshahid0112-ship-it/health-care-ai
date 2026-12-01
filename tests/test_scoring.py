@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from src.database.db import list_leads, update_lead_fields
 from src.database.seed import seed_database_if_empty
 from src.services.scoring import LeadConversionModel, compute_rule_score, train_model_from_db
 
@@ -99,3 +100,20 @@ def test_ml_model_trains_and_explains_from_seeded_sqlite(tmp_path: Path) -> None
     assert weak_prob.conversion_probability is not None
     assert strong_prob.conversion_probability > weak_prob.conversion_probability
     assert len(strong_prob.top_drivers) > 0
+
+
+def test_trained_model_is_reused_until_training_data_changes(tmp_path: Path) -> None:
+    db_path = tmp_path / "scoring_cache.db"
+    seed_database_if_empty(db_path)
+
+    first_model = train_model_from_db(db_path)
+    assert train_model_from_db(db_path) is first_model
+
+    closed_lead = next(lead for lead in list_leads(db_path) if lead["stage"] == "Closed-Won")
+    update_lead_fields(
+        db_path,
+        int(closed_lead["id"]),
+        {"engagement_count": int(closed_lead["engagement_count"]) + 1},
+    )
+
+    assert train_model_from_db(db_path) is not first_model

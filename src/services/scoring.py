@@ -8,6 +8,7 @@ Clearly separates two complementary scoring layers:
 
 from __future__ import annotations
 
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -38,6 +39,10 @@ NUMERIC_FEATURES: list[str] = [
     "engagement_count",
     "days_since_last_contact",
 ]
+
+MODEL_CACHE_FIELDS: tuple[str, ...] = tuple(
+    CATEGORICAL_FEATURES + NUMERIC_FEATURES + ["stage", "is_duplicate_of"]
+)
 
 ACCOUNT_TYPE_POINTS: dict[str, int] = {
     "Hospital Network": 20,
@@ -311,54 +316,93 @@ class LeadConversionModel:
 
     def predict_lead(self, lead: Mapping[str, Any]) -> MLPredictionResult:
         """Predict conversion probability and compute per-feature log-odds contributions."""
-        if not self.is_trained or self.pipeline is None:
-            return MLPredictionResult(
-                is_trained=False,
-                conversion_probability=None,
-                predicted_label="Unavailable",
-                status_message=self.status_message,
-                top_drivers=[],
-                model_metrics=dict(self.metrics),
-            )
+        return self.predict_leads([lead])[0]
 
-        x_df = _records_to_feature_df([lead])
-        prob = float(self.pipeline.predict_proba(x_df)[0, 1])
-        label = "Likely Won" if prob >= 0.5 else "Likely Lost"
+    def predict_leads(self, leads: Sequence[Mapping[str, Any]]) -> list[MLPredictionResult]:
+        """Predict and explain multiple leads with one vectorized model pass."""
+        if not leads:
+            return []
+
+        if not self.is_trained or self.pipeline is None:
+            return [
+                MLPredictionResult(
+                    is_trained=False,
+                    conversion_probability=None,
+                    predicted_label="Unavailable",
+                    status_message=self.status_message,
+                    top_drivers=[],
+                    model_metrics=dict(self.metrics),
+                )
+                for _ in leads
+            ]
 
         prep: ColumnTransformer = self.pipeline.named_steps["prep"]
         clf: LogisticRegression = self.pipeline.named_steps["clf"]
-        transformed = prep.transform(x_df)
-        dense_vec = transformed.toarray()[0] if hasattr(transformed, "toarray") else np.asarray(transformed)[0]
+        transformed = prep.transform(_records_to_feature_df(leads))
+        probabilities = clf.predict_proba(transformed)[:, 1]
         coefs = clf.coef_[0]
         feat_names = prep.get_feature_names_out()
 
-        contributions: list[dict[str, Any]] = []
-        for fname, val, coef in zip(feat_names, dense_vec, coefs):
-            impact = float(val * coef)
-            if abs(impact) < 1e-4:
-                continue
-            contributions.append(
-                {
-                    "feature": _format_feature_label(str(fname)),
-                    "impact": round(impact, 3),
-                    "direction": "Positive" if impact > 0 else "Negative",
-                }
+        results: list[MLPredictionResult] = []
+        for index, probability in enumerate(probabilities):
+            transformed_row = transformed[index]
+            dense_vec = (
+                transformed_row.toarray()[0]
+                if hasattr(transformed_row, "toarray")
+                else np.asarray(transformed_row)
             )
+            contributions: list[dict[str, Any]] = []
+            for fname, val, coef in zip(feat_names, dense_vec, coefs):
+                impact = float(val * coef)
+                if abs(impact) < 1e-4:
+                    continue
+                contributions.append(
+                    {
+                        "feature": _format_feature_label(str(fname)),
+                        "impact": round(impact, 3),
+                        "direction": "Positive" if impact > 0 else "Negative",
+                    }
+                )
 
-        contributions.sort(key=lambda item: abs(item["impact"]), reverse=True)
+            contributions.sort(key=lambda item: abs(item["impact"]), reverse=True)
+            prob = float(probability)
+            results.append(
+                MLPredictionResult(
+                    is_trained=True,
+                    conversion_probability=round(prob, 4),
+                    predicted_label="Likely Won" if prob >= 0.5 else "Likely Lost",
+                    status_message=self.status_message,
+                    top_drivers=contributions[:5],
+                    model_metrics=dict(self.metrics),
+                )
+            )
+        return results
 
-        return MLPredictionResult(
-            is_trained=True,
-            conversion_probability=round(prob, 4),
-            predicted_label=label,
-            status_message=self.status_message,
-            top_drivers=contributions[:5],
-            model_metrics=dict(self.metrics),
-        )
+
+@lru_cache(maxsize=4)
+def _train_model_from_signature(
+    records: tuple[tuple[object, ...], ...],
+) -> LeadConversionModel:
+    """Train once per distinct set of model-relevant lead values."""
+    model = LeadConversionModel()
+    model.train_from_records([dict(zip(MODEL_CACHE_FIELDS, row)) for row in records])
+    return model
+
+
+def train_model_from_records(records: Sequence[Mapping[str, Any]]) -> LeadConversionModel:
+    """Return a cached model for the current model-relevant lead values."""
+    closed_records = [
+        record
+        for record in records
+        if record.get("stage") in {"Closed-Won", "Closed-Lost"}
+    ]
+    signature = tuple(
+        tuple(record.get(field) for field in MODEL_CACHE_FIELDS)
+        for record in closed_records
+    )
+    return _train_model_from_signature(signature)
 
 
 def train_model_from_db(db_path: Path) -> LeadConversionModel:
     """Convenience helper to train LeadConversionModel directly from SQLite."""
-    model = LeadConversionModel()
-    model.train_from_records(list_leads(db_path, include_merged=False))
-    return model
+    return train_model_from_records(list_leads(db_path, include_merged=False))

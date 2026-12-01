@@ -16,7 +16,7 @@ import pandas as pd
 from src.config import ACTIVE_STAGES, PIPELINE_STAGES, get_settings
 from src.database.db import list_leads, list_reps_with_load
 from src.services.rescue_copilot import assess_rescue_risk
-from src.services.scoring import LeadConversionModel, compute_rule_score
+from src.services.scoring import LeadConversionModel, compute_rule_score, train_model_from_records
 
 STAGE_HORIZON_MAP: dict[str, str] = {
     "Contract Negotiation": "0-30 Days (Near-Term)",
@@ -40,9 +40,7 @@ def build_enriched_leads_df(
 ) -> tuple[pd.DataFrame, LeadConversionModel]:
     """Load non-merged leads from SQLite and enrich with Rule Score, ML Probability, and Risk."""
     leads = list_leads(db_path, include_merged=False)
-    active_model = model if model is not None else LeadConversionModel()
-    if model is None:
-        active_model.train_from_records(leads)
+    active_model = model if model is not None else train_model_from_records(leads)
 
     threshold = stall_days_threshold if stall_days_threshold is not None else get_settings().stall_days_threshold
 
@@ -68,9 +66,9 @@ def build_enriched_leads_df(
         return empty_df, active_model
 
     enriched_rows: list[dict[str, Any]] = []
-    for lead in leads:
+    ml_results = active_model.predict_leads(leads)
+    for lead, ml_res in zip(leads, ml_results):
         rule_res = compute_rule_score(lead)
-        ml_res = active_model.predict_lead(lead)
         risk = assess_rescue_risk(lead, stall_days_threshold=threshold)
 
         row = dict(lead)
