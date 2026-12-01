@@ -1,0 +1,10 @@
+# ── Core application dependencies ─────────────────────────────────────────────
+streamlit>=1.39.0
+pandas>=2.2.0
+scikit-learn>=1.5.0
+numpy>=1.26.0
+python-dotenv>=1.0.1
+requests>=2.32.0
+
+# ── Dev / testing (safe to include; Streamlit Cloud ignores unused packages) ──
+pytest>=8.3.0

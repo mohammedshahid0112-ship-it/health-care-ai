@@ -1,0 +1,196 @@
+"""Feature 5 UI: Predictive Analytics Dashboard."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import altair as alt
+import pandas as pd
+import streamlit as st
+
+from src.services.analytics import compute_dashboard_snapshot
+from src.ui.components import badge_html, format_currency, render_page_header
+
+
+def render_dashboard_view(db_path: Path, stall_days_threshold: int) -> None:
+    """Render live pipeline KPIs, ML transparency metrics, and predictive forecasts."""
+    render_page_header(
+        "Predictive Analytics Dashboard",
+        "Live SQLite pipeline telemetry paired with Scikit-learn conversion probability forecasts.",
+        badge_label="Live SQLite + ML",
+        badge_variant="ml",
+    )
+
+    try:
+        snapshot = compute_dashboard_snapshot(db_path, stall_days_threshold=stall_days_threshold)
+    except Exception as exc:
+        st.error(f"Unable to load analytics snapshot: {exc}")
+        return
+
+    kpis = snapshot["kpis"]
+    model_status = snapshot["model_status"]
+
+    col1, col2, col3, col4, col5 = st.columns(5)
+    col1.metric("Active B2B Leads", kpis["total_active_leads"])
+    col2.metric("Gross Active Pipeline", format_currency(kpis["total_active_pipeline_value"]))
+    col3.metric(
+        "ML-Weighted Forecast",
+        format_currency(kpis["ml_weighted_forecast_value"]),
+        help="Sum of (Estimated ACV x Scikit-learn Conversion Probability) for active leads.",
+    )
+    col4.metric(
+        "Revenue at Risk",
+        format_currency(kpis["revenue_at_risk"]),
+        delta=f"{kpis['at_risk_count']} stalled/at-risk",
+        delta_color="inverse",
+    )
+    win_rate_str = f"{kpis['historical_win_rate']:.1%}" if kpis["historical_win_rate"] is not None else "N/A"
+    col5.metric("Historical Win Rate", win_rate_str)
+
+    # Honest ML Model Status & Metrics Banner
+    if model_status["is_trained"]:
+        m = model_status["metrics"]
+        roc_str = f"{m['roc_auc']:.3f}" if m.get("roc_auc") is not None else "N/A"
+        st.markdown(
+            f"""
+            <div class="pl-card">
+                {badge_html("Trained Scikit-learn Model", "ml")}
+                &nbsp;<strong>{m.get('algorithm', 'LogisticRegression')}</strong> —
+                Trained on <strong>{m.get('total_closed', 0)}</strong> historical closed B2B leads
+                ({m.get('won_count', 0)} Won / {m.get('lost_count', 0)} Lost).
+                Holdout Split (n={m.get('test_size', 0)}):
+                <strong>Accuracy:</strong> {m.get('accuracy', 0):.1%} |
+                <strong>Precision:</strong> {m.get('precision', 0):.1%} |
+                <strong>Recall:</strong> {m.get('recall', 0):.1%} |
+                <strong>ROC-AUC:</strong> {roc_str}
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    else:
+        st.warning(f"Predictive ML Model Status: {model_status['status_message']}")
+
+    left_col, right_col = st.columns(2)
+
+    with left_col:
+        st.subheader("30 / 60 / 90-Day Pipeline Forecast")
+        horizon_df = snapshot["horizon_forecast_df"]
+        if not horizon_df.empty:
+            melt_cols = ["gross_value"] + (["ml_weighted_value"] if model_status["is_trained"] else [])
+            melted = horizon_df.melt(
+                id_vars=["horizon", "lead_count"],
+                value_vars=melt_cols,
+                var_name="Forecast Type",
+                value_name="Value ($)",
+            )
+            melted["Forecast Type"] = melted["Forecast Type"].replace(
+                {"gross_value": "Gross Pipeline", "ml_weighted_value": "ML-Weighted Expected"}
+            )
+            chart = (
+                alt.Chart(melted)
+                .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
+                .encode(
+                    x=alt.X("horizon:N", title="Expected Close Window", sort=None),
+                    y=alt.Y("Value ($):Q", title="Contract Value ($)"),
+                    color=alt.Color("Forecast Type:N", scale=alt.Scale(range=["#94a3b8", "#0f766e"])),
+                    xOffset="Forecast Type:N",
+                    tooltip=["horizon", "Forecast Type", alt.Tooltip("Value ($):Q", format="$,.0f"), "lead_count"],
+                )
+                .properties(height=300)
+            )
+            st.altair_chart(chart, width="stretch")
+        else:
+            st.info("No active pipeline leads available to forecast.")
+
+    with right_col:
+        st.subheader("Pipeline Stage Funnel")
+        funnel_df = snapshot["stage_funnel_df"]
+        if not funnel_df.empty:
+            chart = (
+                alt.Chart(funnel_df)
+                .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4, color="#164e63")
+                .encode(
+                    x=alt.X("stage:N", title="Stage", sort=None),
+                    y=alt.Y("total_value:Q", title="Total Value ($)"),
+                    tooltip=[
+                        "stage",
+                        "lead_count",
+                        alt.Tooltip("total_value:Q", format="$,.0f"),
+                        "avg_rule_score",
+                    ],
+                )
+                .properties(height=300)
+            )
+            st.altair_chart(chart, width="stretch")
+        else:
+            st.info("No pipeline stage records found.")
+
+    reg_col, rep_col = st.columns(2)
+
+    with reg_col:
+        st.subheader("Territory Pipeline vs. Revenue at Risk")
+        reg_df = snapshot["region_summary_df"]
+        if not reg_df.empty:
+            reg_melt = reg_df.melt(
+                id_vars=["region", "active_leads"],
+                value_vars=["pipeline_value", "at_risk_value"],
+                var_name="Metric",
+                value_name="Amount ($)",
+            )
+            reg_melt["Metric"] = reg_melt["Metric"].replace(
+                {"pipeline_value": "Active Pipeline", "at_risk_value": "At-Risk Revenue"}
+            )
+            chart = (
+                alt.Chart(reg_melt)
+                .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
+                .encode(
+                    x=alt.X("region:N", title="Territory"),
+                    y=alt.Y("Amount ($):Q", title="Value ($)"),
+                    color=alt.Color("Metric:N", scale=alt.Scale(range=["#0284c7", "#dc2626"])),
+                    xOffset="Metric:N",
+                    tooltip=["region", "Metric", alt.Tooltip("Amount ($):Q", format="$,.0f"), "active_leads"],
+                )
+                .properties(height=280)
+            )
+            st.altair_chart(chart, width="stretch")
+        else:
+            st.info("No active regional leads to chart.")
+
+    with rep_col:
+        st.subheader("Rep Capacity Utilization")
+        rep_df = snapshot["rep_workload_df"]
+        if not rep_df.empty:
+            display_reps = rep_df[
+                ["name", "region", "active_lead_count", "max_capacity", "utilization_pct", "active_pipeline_value"]
+            ].rename(
+                columns={
+                    "name": "Representative",
+                    "region": "Territory",
+                    "active_lead_count": "Active Leads",
+                    "max_capacity": "Capacity",
+                    "utilization_pct": "Utilization %",
+                    "active_pipeline_value": "Active Pipeline ($)",
+                }
+            )
+            st.dataframe(display_reps, width="stretch", hide_index=True)
+        else:
+            st.info("No sales representatives configured.")
+
+    st.subheader("Therapeutic Area Breakdown (Active Pipeline)")
+    ta_df = snapshot["therapeutic_summary_df"]
+    if not ta_df.empty:
+        formatted_ta = ta_df.copy()
+        formatted_ta["pipeline_value"] = formatted_ta["pipeline_value"].map(lambda v: f"${v:,.0f}")
+        if "avg_ml_probability" in formatted_ta.columns:
+            formatted_ta["avg_ml_probability"] = formatted_ta["avg_ml_probability"].map(
+                lambda p: f"{p:.1%}" if pd.notna(p) else "Untrained"
+            )
+        formatted_ta = formatted_ta.rename(
+            columns={
+                "therapeutic_area": "Therapeutic Area",
+                "active_leads": "Active Leads",
+                "pipeline_value": "Pipeline Value",
+                "avg_ml_probability": "Avg ML Win Prob",
+            }
+        )
+        st.dataframe(formatted_ta, width="stretch", hide_index=True)

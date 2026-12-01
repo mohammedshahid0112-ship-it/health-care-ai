@@ -1,0 +1,61 @@
+# ── Python ────────────────────────────────────────────────────────────────────
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# ── Testing ───────────────────────────────────────────────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
+*.log
+
+# ── Environment / secrets (NEVER commit these) ────────────────────────────────
+.env
+.streamlit/secrets.toml
+
+# ── Database (auto-generated at runtime — not committed) ──────────────────────
+data/*.db
+data/*.sqlite
+
+# ── OS junk ───────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Editor ────────────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.bak
+*.rename.bak
+
+*.bak
+/database/
+/models/
+/services/
+/utils/
+
+*.bak
+/database/
+/models/
+/services/
+/utils/
+
+*.bak
+/database/
+/models/
+/services/
+/utils/
+
+*.bak
+/database/
+/models/
+/services/
+/utils/
