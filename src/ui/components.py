@@ -4,6 +4,30 @@ from __future__ import annotations
 
 import html
 import streamlit as st
+import streamlit.components.v1 as components
+
+
+def inject_hubspot_chat_widget() -> None:
+    """Load the HubSpot widget once into the parent page so it can float globally."""
+    components.html(
+        """
+        <script>
+        (() => {
+            const parentDocument = window.parent.document;
+            if (parentDocument.getElementById("hs-script-loader")) return;
+
+            const script = parentDocument.createElement("script");
+            script.type = "text/javascript";
+            script.id = "hs-script-loader";
+            script.async = true;
+            script.defer = true;
+            script.src = "https://js-na2.hs-scripts.com/248191568.js";
+            parentDocument.body.appendChild(script);
+        })();
+        </script>
+        """,
+        height=0,
+    )
 
 
 def inject_enterprise_css() -> None:

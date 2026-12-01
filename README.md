@@ -176,7 +176,8 @@ STALL_DAYS_THRESHOLD = "14"
 
 - **100% synthetic B2B corporate data** — no real patients, no PHI, no HIPAA-regulated data
 - API keys are never hardcoded — environment variables only
-- The SQLite DB is local / ephemeral — nothing is sent to external servers (unless LLM Copilot is enabled)
+- The SQLite DB is local / ephemeral. The optional LLM Copilot sends prompts to its configured provider.
+- The HubSpot widget script loads on every page and may collect visitor activity according to your HubSpot settings. Confirm your privacy notice and consent requirements before publishing.
 
 ---
 

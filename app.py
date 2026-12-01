@@ -7,7 +7,7 @@ import streamlit as st
 from src.config import ACTIVE_STAGES, get_settings
 from src.database.db import list_leads
 from src.database.seed import seed_database_if_empty
-from src.ui.components import badge_html, inject_enterprise_css
+from src.ui.components import badge_html, inject_enterprise_css, inject_hubspot_chat_widget
 from src.ui.dashboard_view import render_dashboard_view
 from src.ui.duplicates_view import render_duplicates_view
 from src.ui.intake_view import render_intake_view
@@ -31,6 +31,7 @@ def main() -> None:
         initial_sidebar_state="expanded",
     )
     inject_enterprise_css()
+    inject_hubspot_chat_widget()
 
     settings = get_settings()
     try:
