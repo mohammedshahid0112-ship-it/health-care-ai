@@ -44,7 +44,12 @@ def main() -> None:
         st.markdown("## 💊 PharmaLead AI")
         st.caption("B2B Pharmaceutical Lead Intelligence & Opportunity Acceleration")
 
-        page = st.radio("Workspace", options=list(NAV_PAGES), label_visibility="collapsed")
+        page = st.radio(
+            "Workspace",
+            options=list(NAV_PAGES),
+            label_visibility="collapsed",
+            key="workspace_page",
+        )
 
         st.divider()
         leads = list_leads(settings.db_path, include_merged=False)

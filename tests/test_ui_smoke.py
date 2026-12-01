@@ -22,3 +22,8 @@ def test_streamlit_app_renders_all_five_pages_without_errors(tmp_path: Path, mon
     for page_name in NAV_PAGES:
         at.sidebar.radio[0].set_value(page_name).run()
         assert not at.exception, f"UI error on page '{page_name}': {at.exception}"
+
+    at.sidebar.radio[0].set_value(NAV_PAGES[0]).run()
+    at.button(key="dashboard_add_lead").click().run()
+    assert at.sidebar.radio[0].value == "New B2B Lead Intake"
+    assert not at.exception

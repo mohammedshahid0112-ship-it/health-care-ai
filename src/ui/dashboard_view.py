@@ -9,16 +9,37 @@ import pandas as pd
 import streamlit as st
 
 from src.services.analytics import compute_dashboard_snapshot
-from src.ui.components import badge_html, format_currency, render_page_header
+from src.ui.components import badge_html, format_currency
 
 
 def render_dashboard_view(db_path: Path, stall_days_threshold: int) -> None:
     """Render live pipeline KPIs, ML transparency metrics, and predictive forecasts."""
-    render_page_header(
-        "Predictive Analytics Dashboard",
-        "Live SQLite pipeline telemetry paired with Scikit-learn conversion probability forecasts.",
-        badge_label="Live SQLite + ML",
-        badge_variant="ml",
+    st.markdown(
+        """
+        <section class="pl-dashboard-hero">
+            <div class="pl-dashboard-eyebrow">PharmaLead Intelligence · B2B Pipeline</div>
+            <h1>Make every opportunity count.</h1>
+            <p>See what is moving, spot risk early, and focus your team on the next best action.</p>
+        </section>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    action_col, pipeline_col, _ = st.columns([1.2, 1.35, 3.45])
+    action_col.button(
+        "Add a new lead",
+        type="primary",
+        use_container_width=True,
+        key="dashboard_add_lead",
+        on_click=_navigate_to_page,
+        args=("New B2B Lead Intake",),
+    )
+    pipeline_col.button(
+        "View pipeline",
+        use_container_width=True,
+        key="dashboard_view_pipeline",
+        on_click=_navigate_to_page,
+        args=("Pipeline, Scoring & Rescue Copilot",),
     )
 
     try:
@@ -30,6 +51,11 @@ def render_dashboard_view(db_path: Path, stall_days_threshold: int) -> None:
     kpis = snapshot["kpis"]
     model_status = snapshot["model_status"]
 
+    st.markdown('<div class="pl-dashboard-section">Pipeline snapshot</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="pl-dashboard-caption">A live view of activity, forecast, and account risk.</div>',
+        unsafe_allow_html=True,
+    )
     col1, col2, col3, col4, col5 = st.columns(5)
     col1.metric("Active B2B Leads", kpis["total_active_leads"])
     col2.metric("Gross Active Pipeline", format_currency(kpis["total_active_pipeline_value"]))
@@ -70,6 +96,11 @@ def render_dashboard_view(db_path: Path, stall_days_threshold: int) -> None:
     else:
         st.warning(f"Predictive ML Model Status: {model_status['status_message']}")
 
+    st.markdown('<div class="pl-dashboard-section">Forecast & performance</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="pl-dashboard-caption">Compare close-window forecasts, stage value, and territory health.</div>',
+        unsafe_allow_html=True,
+    )
     left_col, right_col = st.columns(2)
 
     with left_col:
@@ -194,3 +225,8 @@ def render_dashboard_view(db_path: Path, stall_days_threshold: int) -> None:
             }
         )
         st.dataframe(formatted_ta, width="stretch", hide_index=True)
+
+
+def _navigate_to_page(page_name: str) -> None:
+    """Switch the sidebar workspace from a dashboard quick action."""
+    st.session_state["workspace_page"] = page_name

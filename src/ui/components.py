@@ -117,6 +117,14 @@ html, body, .stApp { font-family: "Segoe UI", -apple-system, "Inter", Roboto, He
 [data-baseweb="input"], [data-baseweb="select"] > div, [data-baseweb="textarea"] { border-radius: 10px; }
 [data-testid="stDataFrame"], [data-testid="stTable"] { border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(15,23,42,0.05); }
 [data-testid="stAlert"], [data-testid="stExpander"] { border-radius: 12px; }
+.pl-dashboard-hero { position: relative; overflow: hidden; padding: 2rem 2.2rem; margin-bottom: 1rem; border-radius: 22px; color: #fff; background: linear-gradient(118deg, #0b1f33 0%, #0f4c5c 58%, #0e7490 100%); box-shadow: 0 16px 38px rgba(14,116,144,0.22); }
+.pl-dashboard-hero::after { content: ''; position: absolute; width: 280px; height: 280px; right: -60px; top: -150px; border-radius: 50%; background: radial-gradient(circle, rgba(103,232,249,0.34), rgba(103,232,249,0)); }
+.pl-dashboard-eyebrow { position: relative; z-index: 1; margin-bottom: 0.65rem; color: #a5f3fc; font-size: 0.74rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+.pl-dashboard-hero h1 { position: relative; z-index: 1; max-width: 720px; margin: 0; color: #fff; font-size: clamp(1.8rem, 3.2vw, 2.65rem); line-height: 1.12; letter-spacing: -0.035em; }
+.pl-dashboard-hero p { position: relative; z-index: 1; max-width: 680px; margin: 0.8rem 0 0; color: #dbeafe; font-size: 1rem; line-height: 1.6; }
+.pl-dashboard-section { margin: 1.4rem 0 0.2rem; color: #0f2942; font-size: 1.2rem; font-weight: 700; letter-spacing: -0.02em; }
+.pl-dashboard-caption { margin: 0 0 0.8rem; color: #64748b; font-size: 0.9rem; }
+@media (max-width: 720px) { .pl-dashboard-hero { padding: 1.45rem 1.25rem; border-radius: 17px; } .pl-dashboard-hero p { font-size: 0.92rem; } }
         </style>
         """,
         unsafe_allow_html=True,
